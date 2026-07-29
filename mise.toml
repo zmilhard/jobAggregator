@@ -1,0 +1,90 @@
+# mise configuration for LinkedIn Job Hunter Lambda
+# https://mise.jdx.dev/
+
+# Tool version management
+[tools]
+python = "3.11"
+# Uncomment and adjust versions as needed:
+# "pipx:aws-sam-cli" = "latest"
+
+# Environment variables
+[env]
+_.file = ".env"  # Load from .env file if it exists
+_.python.venv = { path = ".venv", create = true }  # Auto-create and activate virtualenv
+
+# Task definitions
+[tasks.install]
+description = "Install all dependencies including dev tools"
+run = "uv pip install -e .[dev]"
+
+[tasks.test]
+description = "Run tests with coverage"
+run = "pytest tests/ -v --cov=. --cov-report=html"
+
+[tasks.clean]
+description = "Clean build artifacts and cache files"
+run = [
+    "rm -rf __pycache__ .pytest_cache .coverage htmlcov/",
+    "rm -rf package/ deployment-package.zip",
+    "rm -rf .aws-sam/",
+    "find . -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true",
+    "find . -type f -name '*.pyc' -delete"
+]
+
+[tasks.build]
+description = "Build deployment package with SAM"
+run = "sam build"
+
+[tasks.deploy]
+description = "Build and deploy to AWS"
+depends = ["build"]
+run = "sam deploy"
+
+[tasks.local-test]
+description = "Test locally with SAM using test event"
+run = "sam local invoke LinkedInJobHunterFunction -e events/test_event.json"
+
+[tasks.local-api]
+description = "Start local API server with SAM"
+run = "sam local start-api"
+
+[tasks.package]
+description = "Package for manual deployment (creates deployment-package.zip)"
+run = [
+    "mkdir -p package",
+    "uv pip install -r requirements.txt -t package/",
+    "cp lambda_function.py linkedin_client.py config.py package/",
+    "cd package && zip -r ../deployment-package.zip ."
+]
+
+[tasks.lint]
+description = "Lint code with flake8"
+run = "flake8 *.py tests/*.py --max-line-length=120"
+
+[tasks.format]
+description = "Format code with black"
+run = "black *.py tests/*.py"
+
+[tasks.format-check]
+description = "Check code formatting without making changes"
+run = "black --check *.py tests/*.py"
+
+[tasks.setup]
+description = "Setup environment file"
+run = [
+    "cp .env.example .env 2>/dev/null || touch .env",
+    "echo 'Please edit .env with your LinkedIn API credentials'"
+]
+
+# Composite tasks
+[tasks.check]
+description = "Run all checks (format, lint, test)"
+depends = ["format-check", "lint", "test"]
+
+[tasks.ci]
+description = "Run CI pipeline (install, check)"
+depends = ["install", "check"]
+
+[tasks.dev]
+description = "Setup development environment"
+depends = ["install", "setup"]
